@@ -145,7 +145,8 @@ The steps in full, with the commands, are in RELEASE.md.
 [x] Re-render the gallery (media-generator/render.ps1). Every gallery slide now shows the version (v1.2.1)
     in its bottom-right corner. Slide 1 is now "Icons, colors & backgrounds": its keys show the headphones'
     and the speakers' backgrounds, and its video changes the headphones' background with their icon and color,
-    then switches to the speakers on theirs. Slides 1 and 5 show each device's On background, and the Off
+    then switches to the speakers on theirs, and ends with a color picked for the speakers tinting their custom
+    icon, keeping its detail. Slides 1 and 5 show each device's On background, and the Off
     background beside the first device's, in the settings panel.
 [ ] Test: the list above, after install.ps1.
 [ ] Commit, push, then push a 1.2.1 tag - CI drafts the GitHub release; paste in the changelog and publish it.

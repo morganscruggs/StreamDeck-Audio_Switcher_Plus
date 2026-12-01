@@ -548,7 +548,8 @@
   // Open, and the icon's added to both pickers, picked for the speakers, and on their key - dimmed, as they're not
   // active. Then the speakers become the active device (switched in Windows, so the demo's count stays put): their icon
   // lights up on the ringed key, on their own key and on the dial, the keys on the speakers' own background, and the
-  // headphones' key dims to the Off grey. The still image is the end, with the icon added; the video starts before.
+  // headphones' key dims to the Off grey. Last, a color's picked for the speakers, which tints their icon, keeping its
+  // detail. The still image is the end, with the icon added; the video starts before.
 
   // What the pointer and the file dialog show in this frame of #1's animation (see customFrames): where the pointer is -
   // `t` of the way from one place to another (see pointAt) - whether it's clicking, and whether the dialog's open, the
@@ -564,14 +565,17 @@
     const box = document.getElementById("custom-pi"), deck = document.getElementById("custom-deck"), dial = document.getElementById("custom-dial");
     const glyph = (iconId) => iconId === "earbuds" ? "Earbuds" : iconId;
     // The panel, keys and dial with `look` picked for the headphones and the speakers' own icon `added` or not yet (the
-    // speaker, in orange, with no background) - and with the headphones active, or once it's added, the speakers.
-    const show = ([iconId, color, background], added, speakersActive = false) => {
+    // speaker, in orange, with no background) - and with the headphones active, or once it's added, the speakers, in
+    // `speakersColor` if one's picked for them (or else in the icon's own colors).
+    const show = ([iconId, color, background], added, speakersActive = false, speakersColor = "") => {
       const cfg = JSON.parse(box.dataset.pi);
       const speakersBackground = cfg.global.deviceIcons[SPEAKERS].background;
       cfg.global.deviceIcons[HEADPHONES] = { icon: iconId, color, background };
       if (!added) {
         cfg.customIcons = [];
         cfg.global.deviceIcons[SPEAKERS] = { icon: "speaker", color: "#ff9f43" };
+      } else if (speakersColor) {
+        cfg.global.deviceIcons[SPEAKERS].color = speakersColor;
       }
       box.dataset.pi = JSON.stringify(cfg);
       // [icon, color, flag, count, background] for each key (see the deck's data-keys): a key that's off shows its Off
@@ -579,10 +583,10 @@
       const headphones = speakersActive ? [glyph(iconId), OFF] : [glyph(iconId), color, "", null, background];
       const speakers = added ? "custom-speaker" : "speaker";
       deck.dataset.keys = JSON.stringify([
-        speakersActive ? [speakers, "", "hl", 7, speakersBackground] : [glyph(iconId), color, "hl", 7, background], ["mic", "#ff6b9a"],
-        speakersActive ? [speakers, "", "", null, speakersBackground] : [speakers, OFF], headphones]);
+        speakersActive ? [speakers, speakersColor, "hl", 7, speakersBackground] : [glyph(iconId), color, "hl", 7, background], ["mic", "#ff6b9a"],
+        speakersActive ? [speakers, speakersColor, "", null, speakersBackground] : [speakers, OFF], headphones]);
       dial.dataset.dial = JSON.stringify({ ...JSON.parse(dial.dataset.dial),
-        ...(speakersActive ? { title: "Speakers", icon: speakers, color: "", percent: 40 } : { icon: glyph(iconId), color }) });
+        ...(speakersActive ? { title: "Speakers", icon: speakers, color: speakersColor, percent: 40 } : { icon: glyph(iconId), color }) });
     };
     // The pointer going from one place to another, a video frame a step - each cut to the next - then staying put.
     const move = (from, to, steps, state = {}) => Array.from({ length: steps }, (_, k) => ({
@@ -604,7 +608,9 @@
       // Added to every picker, picked for the speakers, and on their key (dimmed: they're not active).
       stay("open", 1700, FADE, {}, true),
       // The speakers switched to, in Windows.
-      { ms: 2200, fade: FADE, apply() { show(LAST, true, true); pointer = undefined; } },
+      { ms: 1800, fade: FADE, apply() { show(LAST, true, true); pointer = undefined; } },
+      // A color picked for the speakers: it tints their icon, keeping its detail.
+      { ms: 2200, fade: FADE, apply() { show(LAST, true, true, "#5eead4"); pointer = undefined; } },
     ];
   }
 
@@ -760,10 +766,11 @@
   // How bright a custom icon is on a key that's off - DIMMED_OPACITY in the plugins.
   const DIMMED = 0.4;
 
-  // A key's picture as the plugin draws it for a key with a background (see backgroundPngDataUri() in the Node plugin's
-  // png-recolor.ts): its icon tinted with `color` - or a custom icon given the Off color, dimmed, and with no color, in
-  // its own colors - then `background` round it: what's outside the icon's outline takes it, and holes in the icon stay
-  // black. Drawn on a canvas, as a data: URL.
+  // A key's picture as the plugin draws it (see iconImage() and backgroundPngDataUri() in the Node plugin): its icon
+  // tinted with `color` - or a custom icon given the Off color, dimmed, and with no color, in its own colors - then, if
+  // there's one, `background` round it: what's outside the icon's outline takes it, and holes in the icon stay black.
+  // For a key with a background, or a custom icon with a color (on a key or the dial). Drawn on a canvas, as a data:
+  // URL.
   const loading = {};
   const loadImage = (src) => loading[src] ??= new Promise((resolve, reject) => {
     const img = new Image();
@@ -791,28 +798,30 @@
         for (let k = 0; k < 3; k++) px[i + k] = Math.round(tint[k] * level);
       }
     }
-    // Outside the icon: whatever isn't solid that can be reached from the image's edge through more of the same.
-    const outside = new Uint8Array(width * height), pending = [];
-    const visit = (x, y) => {
-      const p = y * width + x;
-      if (outside[p] || px[p * 4 + 3] === 255) return;
-      outside[p] = 1;
-      pending.push(p);
-    };
-    for (let x = 0; x < width; x++) { visit(x, 0); visit(x, height - 1); }
-    for (let y = 0; y < height; y++) { visit(0, y); visit(width - 1, y); }
-    while (pending.length > 0) {
-      const p = pending.pop(), x = p % width, y = (p - x) / width;
-      if (x > 0) visit(x - 1, y);
-      if (x < width - 1) visit(x + 1, y);
-      if (y > 0) visit(x, y - 1);
-      if (y < height - 1) visit(x, y + 1);
-    }
-    const back = rgb(background);
-    for (let p = 0; p < width * height; p++) {
-      const i = p * 4, alpha = px[i + 3], behind = outside[p] ? back : [0, 0, 0];
-      for (let k = 0; k < 3; k++) px[i + k] = Math.round((px[i + k] * alpha + behind[k] * (255 - alpha)) / 255);
-      px[i + 3] = 255;
+    if (background) {
+      // Outside the icon: whatever isn't solid that can be reached from the image's edge through more of the same.
+      const outside = new Uint8Array(width * height), pending = [];
+      const visit = (x, y) => {
+        const p = y * width + x;
+        if (outside[p] || px[p * 4 + 3] === 255) return;
+        outside[p] = 1;
+        pending.push(p);
+      };
+      for (let x = 0; x < width; x++) { visit(x, 0); visit(x, height - 1); }
+      for (let y = 0; y < height; y++) { visit(0, y); visit(width - 1, y); }
+      while (pending.length > 0) {
+        const p = pending.pop(), x = p % width, y = (p - x) / width;
+        if (x > 0) visit(x - 1, y);
+        if (x < width - 1) visit(x + 1, y);
+        if (y > 0) visit(x, y - 1);
+        if (y < height - 1) visit(x, y + 1);
+      }
+      const back = rgb(background);
+      for (let p = 0; p < width * height; p++) {
+        const i = p * 4, alpha = px[i + 3], behind = outside[p] ? back : [0, 0, 0];
+        for (let k = 0; k < 3; k++) px[i + k] = Math.round((px[i + k] * alpha + behind[k] * (255 - alpha)) / 255);
+        px[i + 3] = 255;
+      }
     }
     g.putImageData(picture, 0, 0);
     return canvas.toDataURL("image/png");
@@ -835,9 +844,9 @@
 
   // [icon, color, flag, count, background]: an empty color keeps the icon's own white, as the plugin does; "hl" rings
   // the key; "press" shows it pressed; "alert" shows the warning triangle in place of the image, as Stream Deck's
-  // showAlert() does. A custom icon (see CUSTOM_ICONS) keeps its own colors - and given the Off color, it's dimmed
-  // instead, as the plugin does. A background, if there is one, fills the key round the icon (see keyPicture). An
-  // empty icon is an unused key; "sound-control-panel" and "sound-settings" are the Sound keys' own images. In the demo
+  // showAlert() does. A custom icon (see CUSTOM_ICONS) is tinted by a color, as a built-in one is; with none, it keeps
+  // its own colors - and given the Off color, it's dimmed instead, as the plugin does. A background, if there is one,
+  // fills the key round the icon (see keyPicture). An empty icon is an unused key; "sound-control-panel" and "sound-settings" are the Sound keys' own images. In the demo
   // every device key also shows its switches-left counter: `count`, or else one from a spread of plausible values (the
   // Sound keys have no limit, so no counter).
   const DEMO_COUNTS = [8, 6, 9, 3, 7, 5];
@@ -848,7 +857,7 @@
       key.className = "key" + ({ hl: " hl", press: " pressed" }[flag] ?? "");
       if (flag === "alert") key.innerHTML = `<svg class="alert"><use href="#alert"/></svg>`;
       else if (id in SOUND_KEYS) key.innerHTML = `<img src="${SOUND_KEYS[id]}" alt="">`;
-      else if (id && background) {
+      else if (id && (background || (id in CUSTOM_ICONS && color && color !== OFF))) {
         const picture = Object.assign(document.createElement("img"), { alt: "", className: "picture" });
         key.append(picture);
         keyPicture(id, color, background).then((src) => { picture.src = src; });
@@ -880,10 +889,12 @@
   // screen. `knob`: "turn" or "press" rings the dial (pressed in, for "press"), turned `turn` degrees; `tap` shows a
   // tap on the touchscreen. Each item sits where its layout puts it, in touchscreen pixels.
   const at = (x, y, w, h) => `left:calc(var(--s) * ${x}px); top:calc(var(--s) * ${y}px); width:calc(var(--s) * ${w}px); height:calc(var(--s) * ${h}px);`;
-  // A custom icon (see CUSTOM_ICONS) in its own colors; a built-in one recolored.
-  const pixmap = (id, color, rect, opacity = 1) => id in CUSTOM_ICONS
-    ? `<img src="${customSrc(id)}" alt="" style="${rect} opacity:${opacity};">`
-    : `<i class="glyph" style="${rect} opacity:${opacity}; --icon:${icon(id)}; ${color ? `background:${color}` : ""}"></i>`;
+  // A custom icon (see CUSTOM_ICONS) in its own colors, or tinted by a color (drawn once the dials are, see keyPicture);
+  // a built-in one recolored.
+  const pixmap = (id, color, rect, opacity = 1) => !(id in CUSTOM_ICONS)
+    ? `<i class="glyph" style="${rect} opacity:${opacity}; --icon:${icon(id)}; ${color ? `background:${color}` : ""}"></i>`
+    : color ? `<img class="tinted" data-icon="${id}" data-color="${color}" alt="" style="${rect} opacity:${opacity};">`
+    : `<img src="${customSrc(id)}" alt="" style="${rect} opacity:${opacity};">`;
   // The red line across a muted dial's icon: the SVG in shared/layouts/volume.json's "muted" item.
   const MUTED_LINE = `<path d="M14 14 50 50" stroke="#000" stroke-width="11" stroke-linecap="round"/>`
     + `<path d="M14 14 50 50" stroke="#ff3b30" stroke-width="5" stroke-linecap="round"/>`;
@@ -925,6 +936,10 @@
       screen += `<div class="tap" style="left:calc(var(--s) * ${x}px); top:calc(var(--s) * ${y}px);"></div>`;
     }
     unit.innerHTML = `<div class="strip">${screen}</div><div class="knob ${dial.knob ?? ""}" style="--turn:${dial.turn ?? 0}deg"></div>`;
+  });
+  // Custom icons tinted on the dials (see pixmap).
+  document.querySelectorAll(".dialunit img.tinted").forEach((img) => {
+    keyPicture(img.dataset.icon, img.dataset.color).then((src) => { img.src = src; });
   });
 
   // ---- Property inspector: the real one, talking to a fake Stream Deck socket ----

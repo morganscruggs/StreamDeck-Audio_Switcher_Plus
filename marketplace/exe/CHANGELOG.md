@@ -6,6 +6,7 @@ What's new in each release of the native exe build, newest first. It isn't on th
 
 - Background colors: each device's own behind its icon while it's active, and the key's Off background while none of its devices is
 - Your own icons can take a color now: it tints them, so a photo or a logo in several colors keeps its detail - leave the color untouched to keep their own colors
+- Upgrading from 1.2.0: an icon of your own now takes the color its device (or key) already had - Reset that color to keep the icon's own colors
 
 ## 1.2.0
 
